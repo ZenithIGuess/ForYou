@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spinning ASCII Tulips</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+  :root { color-scheme: dark; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000000;
+    font-family: Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+  #start-btn {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: fit-content;
+    height: fit-content;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #ffe9a8;
+    font: 600 15px/1.35 Menlo, Consolas, "Liberation Mono", monospace;
+    letter-spacing: 0.12em;
+    text-align: center;
+    white-space: pre;
+    cursor: pointer;
+    z-index: 10;
+    opacity: 1;
+    text-shadow:
+      0 0 10px rgba(255, 233, 168, 0.72),
+      0 0 24px rgba(140, 240, 180, 0.45),
+      0 0 42px rgba(120, 230, 165, 0.25);
+    transition: opacity 0.65s ease, transform 0.65s ease, filter 0.65s ease;
+  }
+  #start-btn:hover {
+    transform: scale(1.03);
+    text-shadow:
+      0 0 14px rgba(255, 242, 196, 0.92),
+      0 0 30px rgba(165, 250, 198, 0.62),
+      0 0 52px rgba(120, 230, 165, 0.35);
+  }
+  #start-btn.fading {
+    opacity: 0;
+    transform: scale(1.06);
+    filter: blur(4px);
+    pointer-events: none;
+  }
+  #start-btn.hidden {
+    display: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="White tulips made of apology words, swaying in the wind"></canvas>
+<button id="start-btn" type="button">CLICK TO START
+ᕱ  ᕱ
+( • x •)</button>
+<script>
+(() => {
+  const pts = [];
+  const clamp = (t) => Math.max(0, Math.min(1, t));
+  const ease = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
+  const mix = (a, b, t) => [
+    a[0] + (b[0] - a[0]) * clamp(t),
+    a[1] + (b[1] - a[1]) * clamp(t),
+    a[2] + (b[2] - a[2]) * clamp(t)
+  ];
+
+  function surf(f, nu, nv, col, kind, hub) {
+    for (let i = 0; i <= nu; i++) {
+      const u = i / nu;
+      const uNext = Math.min(1, u + 0.004);
+      const uPrev = Math.max(0, u - 0.004);
+      for (let j = 0; j <= nv; j++) {
+        const v = (j / nv) * 2 - 1;
+        const vNext = Math.min(1, v + 0.004);
+        const vPrev = Math.max(-1, v - 0.004);
+        const p = f(u, v);
+        const a = f(uNext, v);
+        const c = f(uPrev, v);
+        const b = f(u, vNext);
+        const d = f(u, vPrev);
+        const sx = a[0] - c[0], sy = a[1] - c[1], sz = a[2] - c[2];
+        const tx = b[0] - d[0], ty = b[1] - d[1], tz = b[2] - d[2];
+        let nx = sy * tz - sz * ty;
+        let ny = sz * tx - sx * tz;
+        let nz = sx * ty - sy * tx;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        nx /= len; ny /= len; nz /= len;
+        pts.push({ p, n: [nx, ny, nz], col: col(u, v), kind, u, hub, ph: 0, petal: 0 });
+      }
+    }
+  }
+
+  const petalColor = (u, v) => {
+    const av = Math.abs(v);
+    if (av > 0.93 || u > 0.985) return [186, 184, 228];
+    let c = mix([188, 214, 128], [255, 242, 230], u * 2.6);
+    c = mix(c, [252, 253, 255], (u - 0.4) * 2.5);
+    const vein = Math.pow(Math.abs(Math.sin(v * 13 + u * 1.5)), 10) * 0.45 * (1 - u * 0.5);
+    return mix(c, [205, 198, 236], Math.max(vein, av < 0.045 ? 0.75 * (1 - u * 0.4) : 0, (av - 0.6) * 0.9));
+  };
+
+  const heads = [];
+  function tulip(hx, hy, hz, size, turn, lx, lz, ph) {
+    heads.push({ x: hx + lx * size * 1.2, y: hy + size * 1.2, z: hz + lz * size * 1.2, size, ph, hx });
+    const hub = [hx, hy, hz];
+    const first = pts.length;
+    for (let k = 0; k < 6; k++) {
+      const inner = k % 2;
+      const angle = turn + k * 1.047;
+      const R = inner ? 0.87 : 1;
+      const H = inner ? 2.4 : 2.22;
+      const startLen = pts.length;
+      surf((u, v) => {
+        const q = (u - 0.45) / 0.6;
+        const av = Math.abs(v);
+        const crease = 1 + 0.07 * Math.max(0, 1 - av * 5) * Math.sin(Math.PI * u) + 0.05 * v * v;
+        const curl = inner ? 0 : 0.14 * Math.pow(u, 6) * (1 - v * v);
+        const r = R * Math.sqrt(Math.max(0, 1 - q * q)) * Math.min(1, 0.22 + u * 3.1) * crease + curl;
+        const th = angle + v * 1.14 * Math.pow(Math.max(0, 1 - Math.pow(u, 3.2)), 0.7) * Math.min(1, 0.45 + u * 1.6);
+        const up = size * u * H * (1 - 0.06 * v * v - 0.13 * Math.pow(av, 1.6) * Math.pow(u, 4));
+        return [hx + size * r * Math.cos(th) + lx * up, hy + up, hz + size * r * Math.sin(th) + lz * up];
+      }, 40, 30, petalColor, 0, hub);
+      for (let i = startLen; i < pts.length; i++) pts[i].petal = k;
+    }
+    surf((u, v) => {
+      const a = v * Math.PI, q = 1 - u, len = hy + 2.8;
+      const bez = (end) => 3 * q * u * u * end[0] + u * u * u * end[1];
+      const cx = bez([hx - lx * len / 3, hx]);
+      const cz = bez([hz - lz * len / 3, hz]);
+      return [cx + 0.07 * Math.cos(a), -2.8 + len * u, cz + 0.07 * Math.sin(a)];
+    }, 64, 6, () => [96, 158, 88], 1, null);
+    for (let i = first; i < pts.length; i++) pts[i].ph = ph;
+  }
+
+  tulip(0.05, 0.7, 0, 0.68, 0.3, 0.04, 0, 0);
+  tulip(-1.05, 0, 0.4, 0.58, 1.4, -0.2, 0.08, 0.9);
+  tulip(0.95, -0.5, -0.4, 0.54, 2.5, 0.24, -0.08, 1.8);
+
+  const leafSpecs = [
+    [0.2, 3.9, 1.5, 0.34, 0.5, 0.4],
+    [1.5, 3.0, 1.7, 0.30, 1.0, 1.3],
+    [2.9, 4.3, 1.1, 0.32, 0.2, 2.2],
+    [4.2, 2.8, 1.8, 0.28, 1.1, 3.0],
+    [5.3, 3.5, 1.3, 0.30, 0.7, 4.1]
+  ];
+  for (const [a, len, out, wd, droop, ph] of leafSpecs) {
+    const first = pts.length;
+    surf((u, v) => {
+      const w = wd * Math.pow(Math.sin(Math.PI * (0.12 + 0.88 * u)), 0.7);
+      const tw = a + 0.5 * u * u;
+      const f = 0.08 + out * u * u + 0.45 * w * v * v;
+      const x = v * w;
+      return [
+        f * Math.cos(tw) - x * Math.sin(tw),
+        -2.8 + 0.7 * len * (u - droop * 0.3 * Math.pow(u, 4)) + 0.12 * w * v * v,
+        f * Math.sin(tw) + x * Math.cos(tw)
+      ];
+    }, 56, 14, () => [96, 158, 88], 2, null);
+    for (let i = first; i < pts.length; i++) pts[i].ph = ph;
+  }
+
+  // Original apology text (no scrolling)
+  const SORRY = "i'm sorry  please forgive me  i was wrong  i miss you  i never meant to hurt you  you matter to me  ";
+  const LEAF_TEXT = "tulip";
+  const RAMP = " .:-=+*#%@";
+
+  const sparks = Array.from({ length: 42 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    p: Math.random() * 6.283,
+    v: 0.012 + Math.random() * 0.025,
+    r: 0.8 + Math.random() * 1.6
+  }));
+
+  const cv = document.getElementById('c');
+  const g = cv.getContext('2d');
+  const btn = document.getElementById('start-btn');
+
+  const smoke = document.createElement('canvas');
+  const sg = smoke.getContext('2d');
+  const halo = document.createElement('canvas');
+  const hg = halo.getContext('2d');
+
+  let W = 800, H = 600, cellW = 7.4, cellH = 9.0;
+  let born = null, last = 0, started = false;
+
+  function size() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = Math.max(320, window.innerWidth || document.documentElement.clientWidth || 800);
+    H = Math.max(320, window.innerHeight || document.documentElement.clientHeight || 600);
+    cellW = W < 600 ? 6.2 : 7.4;
+    cellH = cellW * 1.22;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    halo.width = Math.max(1, Math.ceil(W / 16));
+    halo.height = Math.max(1, Math.ceil(H / 16));
+
+    smoke.width = W + 80;
+    smoke.height = H + 80;
+    sg.clearRect(0, 0, smoke.width, smoke.height);
+    sg.font = '11px Menlo, Consolas, monospace';
+    sg.textAlign = 'center';
+    sg.textBaseline = 'middle';
+    for (let y = 0; y < smoke.height; y += 24) {
+      for (let x = 0; x < smoke.width; x += 24) {
+        const a = x * 0.011, b = y * 0.007;
+        const n = Math.sin(a + 2.2 * Math.sin(b * 1.7 + Math.sin(a * 0.6))) * Math.sin(b + 1.8 * Math.sin(a * 0.8));
+        if (n > 0.16) {
+          sg.fillStyle = `rgba(75,145,105,${(n - 0.16) * 0.10})`;
+          sg.fillText(n > 0.55 ? '+' : n > 0.35 ? '.' : ',', x, y);
+        }
+      }
+    }
+  }
+
+  function backdrop(greenMix = 0) {
+    const t = clamp(greenMix);
+    const r0 = Math.round(4 * t);
+    const g0 = Math.round(18 * t);
+    const b0 = Math.round(11 * t);
+    const r1 = Math.round(1 * t);
+    const g1 = Math.round(7 * t);
+    const b1 = Math.round(4 * t);
+    const grad = g.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, Math.hypot(W, H) * 0.6);
+    grad.addColorStop(0, `rgb(${r0},${g0},${b0})`);
+    grad.addColorStop(0.5, `rgb(${r1},${g1},${b1})`);
+    grad.addColorStop(1, '#000000');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, W, H);
+  }
+
+  let fadeTimer = null;
+  function startAnim() {
+    if (started) return;
+    started = true;
+    born = performance.now();
+    btn.classList.add('fading');
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(() => {
+      btn.classList.add('hidden');
+    }, 680);
+  }
+
+  btn.addEventListener('click', startAnim);
+  cv.addEventListener('pointerdown', startAnim);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') startAnim();
+  });
+  window.addEventListener('resize', size);
+  size();
+
+  const cp = Math.cos(0.22), sp = Math.sin(0.22);
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (now - last < 42) return;
+    last = now;
+
+    if (!started || born == null) {
+      backdrop(0);
+      return;
+    }
+
+    const age = (now - born) / 1000;
+    const t = now / 1000;
+    const greenMix = ease((age - 0.8) / 3.2);
+    backdrop(greenMix);
+
+    g.globalAlpha = ease(age / 3);
+    g.drawImage(smoke, -40 + Math.sin(t * 0.13) * 36, -40 + Math.cos(t * 0.1) * 36);
+    g.globalAlpha = 1;
+
+    const s = Math.min(W / 4, H / 5.9);
+    const mx = W * 0.5;
+    const my = H * 0.5;
+    const ground = my + 2.55 * s;
+
+    // Dotted floor rings
+    g.fillStyle = `rgba(160,220,185,${0.55 * ease((age - 1.3) / 1.5)})`;
+    g.font = '11px Menlo, Consolas, monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const [r, n, dir] of [[1.5, 36, 1], [2.0, 48, -1]]) {
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 6.283 + t * 0.15 * dir;
+        g.fillText(i % 3 ? '.' : '+', mx + Math.cos(a) * r * s, ground + Math.sin(a) * r * s * 0.18);
+      }
+    }
+
+    const cols = Math.ceil(W / cellW);
+    const rows = Math.ceil(H / cellH);
+    const z = new Float32Array(cols * rows).fill(-1e9);
+    const hit = new Array(cols * rows);
+
+    // Always blooms to full open (1.0) and stays open permanently
+    const bloom = (h, k) => {
+      const startAt = 6.2 + (h[0] + 1.2) * 0.6 + k * 0.3;
+      return ease((age - startAt) / 4.0);
+    };
+    const gust = 0.6 + 0.4 * Math.sin(t * 0.37) * Math.sin(t * 0.23 + 1);
+    const stemGate = ease((age - 1.5) / 2.8);
+
+    for (let idx = 0; idx < pts.length; idx++) {
+      const o = pts[idx];
+      let x = o.p[0], y = o.p[1], w = o.p[2];
+      if (o.kind === 1 && o.u > stemGate) continue;
+      let q = 1;
+      if (o.kind === 2) {
+        q = ease((age - 2.1 - o.ph * 0.2) / 2.4);
+        if (o.u > q) continue;
+        x *= 0.3 + 0.7 * q;
+        w *= 0.3 + 0.7 * q;
+      }
+      if (o.kind === 0) {
+        q = ease((age - 4.2 - o.ph * 0.65) / 1.8);
+        if (!q || o.u > q) continue;
+        const h = o.hub, k = 0.35 + 0.65 * q;
+        x = h[0] + (x - h[0]) * k;
+        y = h[1] + (y - h[1]) * k;
+        w = h[2] + (w - h[2]) * k;
+      }
+      if (o.hub) {
+        const h = o.hub;
+        const m = bloom(h, o.petal || 0);
+        const b = 1 - 0.5 * (1 - m) * o.u + 0.2 * m * o.u * o.u;
+        x = h[0] + (x - h[0]) * b;
+        w = h[2] + (w - h[2]) * b;
+        y -= 0.1 * m * Math.pow(o.u, 3);
+      }
+      const tall = (y + 2.8) / 5;
+      const wind = gust * (0.7 + Math.sin(t * 1.5 - o.ph * 0.6) + 0.3 * Math.sin(t * 3.1 + o.ph));
+      let lean = 0.2 * wind * tall * tall;
+      if (o.kind === 2) lean += 0.06 * gust * Math.sin(t * 4 + o.ph * 3 + o.u * 5) * o.u * o.u;
+      y -= 0.12 * lean * lean;
+
+      const X = x + lean;
+      const Y = y + 0.25;
+      const y2 = Y * cp - w * sp;
+      const d = Y * sp + w * cp;
+      const k = s * 10 / (10 - d);
+      const c = Math.floor((mx + X * k) / cellW);
+      const r = Math.floor((my - y2 * k) / cellH);
+      if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+      const cellIdx = r * cols + c;
+      if (d > z[cellIdx]) {
+        z[cellIdx] = d;
+        hit[cellIdx] = o;
+      }
+    }
+
+    // Aura & full-bloom radiant glow + orbiting motes
+    g.globalCompositeOperation = 'lighter';
+    g.font = '12px Menlo, Consolas, monospace';
+    let fullBloomCount = 0;
+    for (const h of heads) {
+      const q = ease((age - 4.2 - h.ph * 0.65) / 2.5);
+      if (!q) continue;
+      const bloomProg = ease((age - (6.2 + (h.hx + 1.2) * 0.6)) / 4.0);
+      const fullGlow = ease((bloomProg - 0.85) / 0.15);
+      if (fullGlow > 0.5) fullBloomCount++;
+
+      const tall = (h.y + 2.8) / 5;
+      const lean = 0.2 * gust * (0.7 + Math.sin(t * 1.5 - h.ph * 0.6) + 0.3 * Math.sin(t * 3.1 + h.ph)) * tall * tall;
+      const Y = h.y + 0.25 - 0.12 * lean * lean;
+      const k = s * 10 / (10 - (Y * sp + h.z * cp));
+      const x = mx + (h.x + lean) * k;
+      const y = my - (Y * cp - h.z * sp) * k;
+      const pulse = 1 + 0.08 * Math.sin(t * 1.8 + h.ph * 2);
+      const R = Math.max(1, h.size * k * (2.0 + 0.35 * fullGlow) * pulse);
+
+      const rad = g.createRadialGradient(x, y, 0, x, y, R);
+      rad.addColorStop(0, `rgba(175,240,205,${(0.10 + 0.08 * fullGlow) * q})`);
+      rad.addColorStop(0.5, `rgba(95,205,145,${(0.04 + 0.05 * fullGlow) * q})`);
+      rad.addColorStop(0.8, `rgba(235,215,155,${0.025 * fullGlow * q})`);
+      rad.addColorStop(1, 'rgba(60,180,120,0)');
+      g.fillStyle = rad;
+      g.fillRect(x - R, y - R, R * 2, R * 2);
+
+      for (let i = 0; i < 14; i++) {
+        const an = i * 0.448 + t * 0.32 + h.ph;
+        const dist = R * (0.64 + 0.12 * Math.sin(t * 1.4 + i * 2));
+        const tw = 0.4 + 0.6 * Math.sin(t * 2.4 + i * 1.7);
+        g.fillStyle = fullGlow > 0.2
+          ? `rgba(255,244,196,${q * (0.25 + 0.4 * tw * fullGlow)})`
+          : `rgba(215,255,220,${q * (0.35 + 0.3 * tw)})`;
+        g.fillText(fullGlow > 0.5 ? "*+'"[i % 3] : ".+'"[i % 3], x + Math.cos(an) * dist, y + Math.sin(an) * dist);
+      }
+    }
+    g.globalCompositeOperation = 'source-over';
+
+    // ASCII character pass
+    hg.clearRect(0, 0, halo.width, halo.height);
+    g.font = `bold ${Math.round(cellH * 0.96)}px Menlo, Consolas, monospace`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const shimmer = (t * 1.3) % 9 - 4;
+    const bloomBoost = fullBloomCount === heads.length ? 0.03 : 0;
+
+    for (let i = 0; i < hit.length; i++) {
+      const o = hit[i];
+      if (!o) continue;
+      const col = i % cols;
+      const row = (i / cols) | 0;
+      const cx = col * cellW + cellW * 0.5;
+      const cyCell = row * cellH + cellH * 0.5;
+
+      let nx = o.n[0], ny = o.n[1], nz = o.n[2];
+      const nz2 = ny * sp + nz * cp;
+      const ny2 = ny * cp - nz * sp;
+      ny = ny2; nz = nz2;
+      if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+
+      const L = clamp(-nx * 0.55 + ny * 0.45 + nz * 0.7);
+      const glint = Math.max(0, 1 - Math.abs(o.p[1] + o.p[0] * 0.5 - shimmer) * 3) * 0.22;
+      const depth = o.kind ? 1 : 0.70 + 0.20 * clamp(o.u * 1.7) + bloomBoost;
+      const rim = o.kind ? 0 : Math.pow(1 - nz, 2) * 26;
+
+      const baseR = o.col[0] * (0.55 + 0.65 * L) * depth + rim;
+      const baseG = o.col[1] * (0.55 + 0.65 * L) * depth + rim;
+      const baseB = o.col[2] * (0.55 + 0.65 * L) * depth + rim;
+      const rCol = Math.min(255, baseR + (255 - baseR) * glint) | 0;
+      const gCol = Math.min(255, baseG + (225 - baseG) * glint) | 0;
+      const bCol = Math.min(255, baseB + (140 - baseB) * glint) | 0;
+
+      let ch;
+      if (o.kind === 2) {
+        ch = LEAF_TEXT[(col + row * 2) % LEAF_TEXT.length];
+      } else if (o.kind === 0) {
+        ch = SORRY[(col + row * 7) % SORRY.length];
+        if (ch === ' ') ch = L > 0.68 ? '+' : L > 0.42 ? '.' : ' ';
+      } else {
+        ch = RAMP[Math.min(RAMP.length - 1, Math.floor(L * (RAMP.length - 1) + 0.35))];
+      }
+      if (ch === ' ') continue;
+
+      g.fillStyle = `rgb(${rCol},${gCol},${bCol})`;
+      g.fillText(ch, cx, cyCell);
+      if (o.kind === 0) {
+        hg.fillStyle = `rgb(${rCol},${gCol},${bCol})`;
+        hg.fillRect(cx / 16, cyCell / 16, 2, 2);
+      }
+    }
+
+    // Soft bloom pass (intensifies once fully bloomed)
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = (fullBloomCount === heads.length ? 0.09 : 0.05) + 0.02 * Math.sin(t * 1.6);
+    try { g.filter = fullBloomCount === heads.length ? 'blur(7px)' : 'blur(5px)'; } catch (_) {}
+    g.drawImage(halo, 0, 0, W, H);
+    try { g.filter = 'none'; } catch (_) {}
+
+    // Floating sparks
+    const show = ease((age - 3) / 2);
+    g.fillStyle = '#ffe9a8';
+    for (const p of sparks) {
+      const tw = 0.5 + 0.5 * Math.sin(t * 2.2 + p.p * 3);
+      const x = ((p.x + t * p.v * 0.6 + Math.sin(t * 0.7 + p.p) * 0.02) % 1) * W;
+      const y = (((p.y - t * p.v) % 1 + 1) % 1) * H;
+      g.globalAlpha = show * (0.25 + 0.75 * tw);
+      g.font = `bold ${(8 + p.r * 3 + tw * 3) | 0}px Menlo, Consolas, monospace`;
+      g.fillText(".'+*x"[Math.min(4, (tw * 5) | 0)], x, y);
+    }
+
+    // Improved seed spark drop with glowing comet trail & expanding ASCII shockwave ripple
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    if (age < 1.35) {
+      const p = age / 1.35;
+      const fall = p * p;
+      const seedY = ground * fall;
+      const swayX = mx + Math.sin(p * Math.PI * 2) * 14 * (1 - p * 0.5);
+
+      const glowR = 26 + 18 * p;
+      g.globalCompositeOperation = 'lighter';
+      const sgGlow = g.createRadialGradient(swayX, seedY, 0, swayX, seedY, glowR);
+      sgGlow.addColorStop(0, 'rgba(255, 236, 175, 0.45)');
+      sgGlow.addColorStop(0.45, 'rgba(130, 220, 165, 0.18)');
+      sgGlow.addColorStop(1, 'rgba(120, 230, 165, 0)');
+      g.fillStyle = sgGlow;
+      g.fillRect(swayX - glowR, seedY - glowR, glowR * 2, glowR * 2);
+
+      const trail = ['@', '*', '+', ':', '.', "'"];
+      g.font = 'bold 17px Menlo, Consolas, monospace';
+      for (let i = 0; i < trail.length; i++) {
+        const ty = seedY - i * 16 * (0.7 + 0.5 * p);
+        if (ty < 0) continue;
+        const tx = swayX - Math.sin((p - i * 0.08) * Math.PI * 2) * 10 * i * 0.25;
+        g.globalAlpha = Math.max(0, 1 - i * 0.17);
+        g.fillStyle = i === 0 ? '#fff6cc' : i < 3 ? '#ffe394' : '#b7f0cb';
+        g.fillText(trail[i], tx, ty);
+      }
+      g.globalCompositeOperation = 'source-over';
+    } else if (age < 3.1) {
+      const q = (age - 1.35) / 1.75;
+      const fade = 1 - ease(q);
+      g.globalCompositeOperation = 'lighter';
+
+      // Landing flash
+      if (q < 0.45) {
+        const fq = 1 - q / 0.45;
+        const fr = 40 + 45 * (1 - fq);
+        const fg = g.createRadialGradient(mx, ground, 0, mx, ground, fr);
+        fg.addColorStop(0, `rgba(255,238,185,${0.30 * fq})`);
+        fg.addColorStop(1, 'rgba(120,230,165,0)');
+        g.fillStyle = fg;
+        g.fillRect(mx - fr, ground - fr, fr * 2, fr * 2);
+      }
+
+      // Double expanding ASCII ripple rings
+      g.font = 'bold 15px Menlo, Consolas, monospace';
+      for (const [ringScale, count, glyphs] of [[2.35, 44, ['+', '*', '.']], [1.45, 28, ['o', '+', '.']]]) {
+        const R = ease(q) * ringScale * s;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * 6.283 + q * 0.5;
+          const rx = mx + Math.cos(a) * R;
+          const ry = ground + Math.sin(a) * R * 0.18;
+          g.globalAlpha = fade * (0.55 + 0.45 * Math.sin(a * 3 + t * 5));
+          g.fillStyle = i % 4 === 0 ? '#ffe9a8' : '#b8f2cd';
+          g.fillText(glyphs[i % glyphs.length], rx, ry);
+        }
+      }
+      g.globalCompositeOperation = 'source-over';
+    }
+
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
